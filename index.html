@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shift Roster - 5 Regions</title>
+<style>
+*{box-sizing:border-box;font-family:system-ui,sans-serif}
+body{margin:0;background:#f4f6f8;padding:12px}
+h2{margin:8px 0}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.tabs button{padding:8px 14px;border:none;border-radius:20px;background:#ddd;cursor:pointer}
+.tabs button.active{background:#1a73e8;color:#fff}
+.spoc{background:#fff;border-left:4px solid #34a853;padding:12px;border-radius:8px;margin:10px 0;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.spoc b{color:#137333}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:8px;overflow:hidden;font-size:13px}
+th,td{border:1px solid #e0e0e0;padding:6px;text-align:center}
+th{background:#1a73e8;color:#fff}
+select{border:none;padding:4px;border-radius:4px;font-weight:bold;cursor:pointer}
+.s1{background:#e8f0fe;color:#1a73e8}
+.s2{background:#fef7e0;color:#b7791f}
+.night{background:#e8eaf6;color:#4527a0}
+.off{background:#f1f3f4;color:#80868b}
+.oncall{background:#e6f4ea;color:#137333}
+.toolbar{margin:10px 0;display:flex;gap:8px;flex-wrap:wrap}
+.toolbar button{padding:8px 12px;border-radius:8px;border:1px solid #ccc;background:#fff;cursor:pointer}
+.legend{font-size:12px;margin:8px 0}
+</style>
+</head>
+<body>
+
+<h2>🗓️ Shift Roster F&R</h2>
+<div class="legend"><b>S1:</b> 6am-2pm | <b>S2:</b> 2pm-11:30pm | <b>Night:</b> 8pm-6am | <b>SPOC:</b> 24x7 On-Call</div>
+
+<div class="tabs" id="regionTabs"></div>
+<div class="spoc" id="spocCard"></div>
+
+<div class="toolbar">
+<button onclick="exportCSV()">⬇ Export CSV</button>
+<button onclick="resetRoster()">↺ Reset Week</button>
+</div>
+
+<div style="overflow-x:auto">
+<table id="rosterTable">
+<thead><tr><th>Employee</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th></tr></thead>
+<tbody id="rosterBody"></tbody>
+</table>
+</div>
+
+<script>
+const regions = [
+  {name:"India", spoc:{name:"SPOC India", phone:"+91-XXXXX"}, emps:["Emp IN-1","Emp IN-2","Emp IN-3","Emp IN-4","Emp IN-5"]},
+  {name:"US", spoc:{name:"SPOC US", phone:"+1-XXXXX"}, emps:["Emp US-1","Emp US-2","Emp US-3","Emp US-4","Emp US-5"]},
+  {name:"UK", spoc:{name:"SPOC UK", phone:"+44-XXXXX"}, emps:["Emp UK-1","Emp UK-2","Emp UK-3","Emp UK-4","Emp UK-5"]},
+  {name:"DE", spoc:{name:"SPOC DE", phone:"+65-XXXXX"}, emps:["Emp AP-1","Emp AP-2","Emp AP-3","Emp AP-4","Emp AP-5"]},
+  {name:"AUS", spoc:{name:"SPOC AUS", phone:"+49-XXXXX"}, emps:["Emp EM-1","Emp EM-2","Emp EM-3","Emp EM-4","Emp EM-5"]},
+];
+const shifts = ["S1","S2","Night","OFF"];
+let currentRegion = 0;
+let data = JSON.parse(localStorage.getItem("rosterData") || "{}");
+
+function getKey(r,e,d){return r+"_"+e+"_"+d}
+
+function renderTabs(){
+  const t=document.getElementById("regionTabs");
+  t.innerHTML="";
+  regions.forEach((r,i)=>{
+    const b=document.createElement("button");
+    b.textContent=r.name;
+    if(i===currentRegion)b.classList.add("active");
+    b.onclick=()=>{currentRegion=i;renderAll()};
+    t.appendChild(b);
+  });
+}
+function renderSpoc(){
+  const r=regions[currentRegion];
+  document.getElementById("spocCard").innerHTML=
+   `<b>🟢 ${r.spoc.name} — ON-CALL 24x7</b><br>Region: ${r.name} | ${r.spoc.phone}<br><small>Escalation contact for all shift issues in ${r.name}</small>`;
+}
+function renderTable(){
+  const r=regions[currentRegion];
+  const tb=document.getElementById("rosterBody");
+  tb.innerHTML="";
+  r.emps.forEach((emp,ei)=>{
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td><b>${emp}</b></td>`;
+    for(let d=0;d<7;d++){
+      const k=getKey(currentRegion,ei,d);
+      const val=data[k]||"S1";
+      const td=document.createElement("td");
+      const sel=document.createElement("select");
+      sel.className=val.toLowerCase();
+      shifts.forEach(s=>{
+        const o=document.createElement("option");
+        o.value=s;o.textContent=s;
+        if(s===val)o.selected=true;
+        sel.appendChild(o);
+      });
+      sel.onchange=()=>{data[k]=sel.value;localStorage.setItem("rosterData",JSON.stringify(data));sel.className=sel.value.toLowerCase();};
+      td.appendChild(sel);
+      tr.appendChild(td);
+    }
+    tb.appendChild(tr);
+  });
+}
+function renderAll(){renderTabs();renderSpoc();renderTable();}
+function exportCSV(){
+  const r=regions[currentRegion];
+  let csv="Employee,Mon,Tue,Wed,Thu,Fri,Sat,Sun\n";
+  r.emps.forEach((emp,ei)=>{
+    let row=emp;
+    for(let d=0;d<7;d++) row+=","+(data[getKey(currentRegion,ei,d)]||"S1");
+    csv+=row+"\n";
+  });
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
+  a.download=r.name+"_roster.csv";a.click();
+}
+function resetRoster(){
+  if(confirm("Reset this week?")){
+    Object.keys(data).filter(k=>k.startsWith(currentRegion+"_")).forEach(k=>delete data[k]);
+    localStorage.setItem("rosterData",JSON.stringify(data));renderTable();
+  }
+}
+renderAll();
+</script>
+</body>
+</html>
